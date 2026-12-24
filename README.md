@@ -1,4 +1,4 @@
-<img src="assets/winter.gif" width="100%" alt="ASCII animation of a faceless figure in a black hoodie, coding in a dark room beside a window, winter in Pune">
+<img src="https://imgs.search.brave.com/jsypj65y0k7WiiF4UjVUz97Vf3W5NnC-WfBDoqrhC_M/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly90NC5m/dGNkbi5uZXQvanBn/LzEyLzU3Lzc3LzUz/LzM2MF9GXzEyNTc3/NzUzMjBfWVR4cmh1/VVpNcVRqMWtseVRN/YXVOSk5mWTg1RjNn/ZlkuanBn" width="100%" alt="ASCII animation of a faceless figure in a black hoodie, coding in a dark room beside a window, winter in Pune">
 
 <br>
 
