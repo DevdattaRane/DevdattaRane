@@ -29,7 +29,7 @@ HEAD_SIZE = 1.04
 SEASONS = {
     "winter": dict(drink=V(0.72, 0.40, 0.18), wall=V(0.20, 0.15, 0.24),
                    fill=V(0.50, 0.52, 0.66), back=V(0.35, 0.55, 1.0), lamp=V(1.5, 0.85, 0.40)),
-    "summer": dict(drink=V(1.0, 0.62, 0.08), wall=V(0.42, 0.27, 0.16),
+    "summer": dict(drink=V(1.0, 0.16, 0.36), wall=V(0.42, 0.27, 0.16),
                    fill=V(0.82, 0.74, 0.62), back=V(1.2, 0.85, 0.4), lamp=V(0, 0, 0)),
     "monsoon": dict(drink=V(0.72, 0.40, 0.18), wall=V(0.12, 0.20, 0.22),
                     fill=V(0.48, 0.60, 0.62), back=V(0.35, 0.8, 0.8), lamp=V(1.4, 0.85, 0.42)),
@@ -189,8 +189,8 @@ def scene(p, name, po, t):
     m = p - po["cup"]
     m = np.stack([m[:, 0] * c - m[:, 1] * s, m[:, 0] * s + m[:, 1] * c, m[:, 2]], -1)
     if name == "summer":
-        out.append(("cup", cyl(m, (0, 0.05, 0), 0.115, 0.23, 0.12)))
-        out.append(("straw", cap(m, (0.02, 0.2, 0), (-0.10, 0.50, 0.0), 0.022, 0.022)))
+        out.append(("cup", cyl(m, (0, 0.05, 0), 0.15, 0.24, 0.12)))
+        out.append(("straw", cap(m, (0.02, 0.2, 0), (-0.10, 0.52, 0.0), 0.032, 0.032)))
     else:
         handle = np.hypot(np.hypot(m[:, 0] - 0.20, m[:, 1]) - 0.105, m[:, 2]) - 0.032
         mug = np.maximum(cyl(m, (0, 0, 0), 0.19, 0.20), -cyl(m, (0, 0.14, 0), 0.155, 0.16))
@@ -350,7 +350,7 @@ def wall(name, x, y, t):
     return col, view
 
 
-MATS = dict(straw=V(0.95, 0.35, 0.40), rim=V(0.30, 0.31, 0.36), chai=V(0.80, 0.42, 0.16), string=V(0.95, 0.92, 0.88), skin=SKIN, void=V(0, 0, 0), desk=V(0.46, 0.27, 0.16), metal=V(0.30, 0.33, 0.42),
+MATS = dict(straw=V(0.10, 0.80, 0.75), rim=V(0.30, 0.31, 0.36), chai=V(0.80, 0.42, 0.16), string=V(0.95, 0.92, 0.88), skin=SKIN, void=V(0, 0, 0), desk=V(0.46, 0.27, 0.16), metal=V(0.30, 0.33, 0.42),
             fan=V(0.80, 0.84, 0.88), blade=V(0.35, 0.65, 0.85), mango=V(1.0, 0.62, 0.10), lamp=V(0.65, 0.62, 0.58),
             shade=V(0.85, 0.40, 0.20), book0=V(0.20, 0.45, 0.70), book1=V(0.80, 0.70, 0.35), book2=V(0.35, 0.60, 0.40),
             plate=V(0.85, 0.88, 0.90), pakora=V(0.85, 0.50, 0.14), diya=V(0.72, 0.32, 0.16), flame=V(1, 0.8, 0.3))
@@ -421,8 +421,8 @@ def shade(name, t):
             glow[s] = lit[:, None] * V(0.30, 0.80, 1.0)
         elif mat == "cup":
             h = (q - po["cup"])[:, 1]
-            c = np.where((h < 0.10)[:, None], cfg["drink"], V(0.85, 0.90, 0.92))
-            glow[s] = c * 0.42
+            c = np.where((h < 0.20)[:, None], cfg["drink"], V(0.85, 0.90, 0.92))
+            glow[s] = c * 0.75
         elif mat == "mug":  # cream enamel with a coloured band
             h = (q - po["cup"])[:, 1]
             c = np.where((np.abs(h + 0.04) < 0.045)[:, None], V(1.0, 0.32, 0.20), V(1.0, 0.94, 0.82))
