@@ -21,9 +21,9 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets"
 V = lambda *a: np.array(a, float)
 
 SKIN, CLOTH = V(0.86, 0.55, 0.38), V(0.15, 0.155, 0.19)
-WINDOW = (-1.15, 2.25, 0.45, 2.75)  # x0, x1, y0, y1 on the wall
+WINDOW = (-1.15, 2.25, 0.30, 2.62)  # x0, x1, y0, y1 on the wall
 WALL_Z = -1.7
-HEAD_TURN = 0.62  # towards the camera
+HEAD_TURN = 0.40  # towards the camera
 HEAD_SIZE = 1.22
 
 SEASONS = {
@@ -86,20 +86,37 @@ def ease(a, b, t):
 
 
 # ---------- animation ----------
-KEYS, REST, SIP = V(0.08, 0.13, 0.20), V(-0.20, 0.22, 0.94), V(-0.66, 1.20, 0.42)
+BODY, BODY_TURN = V(-1.30, 0, 0.15), 0.25  # turned towards the laptop
+HEAD = BODY + V(0.42 * np.cos(BODY_TURN), 1.53, -0.42 * np.sin(BODY_TURN))
+LAPTOP, LAPTOP_YAW = V(-0.24, 0, -0.16), 0.5
+AHEAD = V(np.cos(LAPTOP_YAW), 0, -np.sin(LAPTOP_YAW))  # from the keyboard to the screen
+ACROSS = V(np.sin(LAPTOP_YAW), 0, np.cos(LAPTOP_YAW))
+REST = V(0.40, 0.22, 0.66)
+SIP = HEAD + V(0.47 * np.cos(HEAD_TURN), -0.30, 0.47 * np.sin(HEAD_TURN) + 0.06)
+
+
+def typed(t):
+    """Share of the code typed so far; it stops while the hand is on the cup."""
+    return round((min(t, 0.42) + max(0, t - 0.97)) / 0.45, 9)
 
 
 def pose(t):
     """Type, reach for the cup, sip, put it back, type again."""
     lift = ease(0.52, 0.62, t) - ease(0.76, 0.86, t)
     reach = ease(0.42, 0.50, t) - ease(0.88, 0.97, t)
-    tap = lambda k: 0.035 * max(0, np.sin(TAU * k * t))
     cup = REST + (SIP - REST) * lift + V(0.10, 0, 0.16) * np.sin(np.pi * lift)
-    near = KEYS + (cup - KEYS) * reach + V(0, 0.16, 0) * np.sin(np.pi * reach)
-    near = near + V(0.03 * np.sin(TAU * 5 * t), tap(17), 0) * (1 - reach)
-    far = V(0.06 + 0.03 * np.sin(TAU * 4 * t), 0.13 + tap(19), -0.22)
-    return dict(cup=cup, tilt=0.55 * ease(0.58, 0.66, t) - 0.55 * ease(0.72, 0.78, t), near=near, far=far,
-                nod=0.02 * np.sin(TAU * 2 * t) * (1 - lift))
+
+    def on_keys(side, k):
+        drift = 0.05 * np.sin(TAU * k * t + side) * (1 - reach)
+        return LAPTOP - 0.10 * AHEAD + (0.24 * side + drift) * ACROSS + V(0, 0.17 + 0.03 * np.sin(TAU * 9 * t + side), 0)
+
+    near = on_keys(1, 3)
+    near = near + (cup - near) * reach + V(0, 0.16, 0) * np.sin(np.pi * reach)
+    # Each finger strikes in its own rhythm.
+    taps = [[(1 - reach) * max(0, np.sin(TAU * (k * t + 0.37 * i + 0.5 * h))) for i, k in enumerate((13, 17, 11, 19))]
+            for h in range(2)]
+    return dict(cup=cup, tilt=0.55 * ease(0.58, 0.66, t) - 0.55 * ease(0.72, 0.78, t), near=near, far=on_keys(-1, 2),
+                taps=taps, grab=reach, look=0.30 * (1 - lift), nod=0.012 * np.sin(TAU * 4 * t) * (1 - reach))
 
 
 def elbow(s, h, l1, l2, out):
@@ -111,7 +128,6 @@ def elbow(s, h, l1, l2, out):
     return s + d * a + side / np.sqrt(side @ side) * np.sqrt(max(l1**2 - a**2, 0))
 
 
-LAPTOP, LAPTOP_YAW = (0.46, 0.0, -0.20), 0.72
 
 
 def laptop(p):
@@ -124,33 +140,38 @@ def laptop(p):
 
 def scene(p, name, po, t):
     """Every object as (material, distance)."""
-    o = V(-1.52, 0, 0)
-    head = o + V(0.42, 1.56 + po["nod"], 0)
-    cloth = cap(p, o + V(-0.05, -0.7, 0), o + V(0.16, 0.50, 0), 0.50, 0.42)
-    cloth = melt(cloth, ell(p, o + V(0.17, 0.72, 0), (0.33, 0.30, 0.58)), 0.18)
+    o, head = BODY, HEAD + V(0, po["nod"], 0)
+    b = yaw(p, o, BODY_TURN)
+    cloth = cap(b, (-0.05, -0.7, 0), (0.16, 0.50, 0), 0.50, 0.42)
+    cloth = melt(cloth, ell(b, (0.17, 0.72, 0), (0.33, 0.30, 0.58)), 0.18)
     q = yaw(p, head, -HEAD_TURN) / HEAD_SIZE
+    c, s = np.cos(po["look"]), np.sin(po["look"])
+    q = np.stack([q[:, 0] * c - q[:, 1] * s, q[:, 0] * s + q[:, 1] * c, q[:, 2]], -1)
     hood = ell(q, (-0.09, 0.02, 0), (0.43, 0.49, 0.42))
     hood = np.maximum(hood, -ell(q, (0.36, -0.05, 0), (0.50, 0.40, 0.33)))
     cloth = melt(cloth, hood * HEAD_SIZE, 0.10)
     void = ell(q, (-0.02, -0.03, 0), (0.33, 0.40, 0.35)) * HEAD_SIZE
     skin = np.full(len(p), 9.0)
     out = []
-    for hand, side in ((po["near"], 1), (po["far"], -1)):
-        s = o + V(0.24, 0.76, 0.47 * side)
-        grip = hand + V(-0.10, 0.0, 0.03 * side)
-        e = elbow(s, grip, 0.74, 0.70, V(-0.25, -1, 0.45 * side))
-        if name == "summer":
-            cloth = melt(cloth, cap(p, s, e, 0.19, 0.165), 0.08)
-            skin = np.minimum(skin, melt(cap(p, s, e, 0.12, 0.10), cap(p, e, grip, 0.10, 0.07), 0.04))
+    for h, (hand, side) in enumerate(((po["near"], 1), (po["far"], -1))):
+        s = o + V(0.24 * np.cos(BODY_TURN) + 0.47 * side * np.sin(BODY_TURN), 0.76,
+                  0.47 * side * np.cos(BODY_TURN) - 0.24 * np.sin(BODY_TURN))
+        grab = po["grab"] if side == 1 else 0
+        grip = hand - 0.13 * AHEAD + V(0, 0.01, 0.03 * grab)
+        e = elbow(s, grip, 0.76, 0.76, V(-0.55, -0.55, 0.75 * side))
+        cloth = melt(cloth, cap(p, s, e, 0.19, 0.16), 0.08)
+        if name == "summer":  # sleeves rolled up
+            skin = np.minimum(skin, cap(p, e, grip, 0.11, 0.075))
         else:
-            cloth = melt(cloth, cap(p, s, e, 0.19, 0.155), 0.08)
-            cloth = melt(cloth, cap(p, e, grip + (e - grip) * 0.12, 0.155, 0.105), 0.05)
-        palm = melt(ell(p, grip + V(0.03, 0, 0), (0.10, 0.075, 0.085)),
-                    cap(p, grip + V(0.05, 0.01, 0), hand + V(0.05, -0.03, 0), 0.05, 0.035), 0.04)
-        skin = np.minimum(skin, palm)
+            cloth = melt(cloth, cap(p, e, grip + (e - grip) * 0.14, 0.16, 0.105), 0.05)
+        skin = np.minimum(skin, ell(yaw(p, grip + 0.04 * AHEAD, LAPTOP_YAW), (0, 0, 0), (0.15, 0.08, 0.135)))
+        for i in range(4):
+            root = grip + 0.11 * AHEAD + (i - 1.5) * 0.072 * ACROSS
+            tip = root + 0.15 * AHEAD + V(0, 0.055 - 0.13 * po["taps"][h][i] - 0.03 * grab, 0)
+            skin = np.minimum(skin, cap(p, root, tip, 0.040, 0.033))
     out += [("cloth", cloth), ("skin", skin), ("void", void)]
-    out.append(("string", np.minimum(cap(p, o + V(0.47, 0.86, 0.10), o + V(0.60, 0.48, 0.16), 0.022, 0.022),
-                                     cap(p, o + V(0.38, 0.86, 0.26), o + V(0.48, 0.46, 0.34), 0.022, 0.022))))
+    out.append(("string", np.minimum(cap(b, (0.44, 0.84, 0.10), (0.57, 0.46, 0.15), 0.022, 0.022),
+                                     cap(b, (0.38, 0.84, 0.26), (0.47, 0.44, 0.33), 0.022, 0.022))))
 
     out.append(("desk", box(p, (1.15, -0.09, 0.0), (2.05, 0.08, 1.05), 0.03)))
     q, lid = laptop(p)
@@ -164,28 +185,28 @@ def scene(p, name, po, t):
     out.append(("cup", cyl(m, (0, tall / 2, 0), 0.15, 0.21 + tall, 0.16)))
 
     if name == "summer":
-        f = yaw(p, (1.72, 0.95, -0.25), -0.9)
+        f = yaw(p, (1.42, 0.95, -0.25), -0.9)
         rim = np.hypot(np.hypot(f[:, 1], f[:, 2]) - 0.55, f[:, 0]) - 0.03
         a = np.arctan2(f[:, 1], f[:, 2]) + TAU * t * 8 / 3 * 5
         blade = np.maximum(np.abs(f[:, 0] - 0.05 * np.sin(3 * a)) - 0.02,
                            np.maximum(length(f) - 0.48, 0.12 - 0.3 * (np.cos(3 * a) + 0.35))) * 0.5
-        stand = np.minimum(cap(p, (1.72, 0, -0.25), (1.72, 0.9, -0.25), 0.05, 0.05), cyl(p, (1.72, 0.03, -0.25), 0.3, 0.03))
+        stand = np.minimum(cap(p, (1.42, 0, -0.25), (1.42, 0.9, -0.25), 0.05, 0.05), cyl(p, (1.42, 0.03, -0.25), 0.3, 0.03))
         out += [("fan", np.minimum(np.minimum(rim, length(f) - 0.09), stand)), ("blade", blade)]
         for x, z in ((0.98, 0.72), (1.25, 0.62), (1.13, 0.86)):
             out.append(("mango", ell(p, (x, 0.12, z), (0.17, 0.12, 0.12))))
     else:
-        j1, j2 = (1.85, 0.75, -0.2), (1.45, 1.22, -0.1)
-        arm = np.minimum(cap(p, (1.72, 0, -0.2), j1, 0.03, 0.03), cap(p, j1, j2, 0.03, 0.03))
-        out.append(("lamp", np.minimum(arm, cyl(p, (1.72, 0.03, -0.2), 0.22, 0.03))))
-        out.append(("shade", np.maximum(cap(p, j2, (1.32, 1.05, 0.0), 0.07, 0.23), -cap(p, (1.36, 1.0, 0), (1.25, 0.8, 0.05), 0.17, 0.22))))
+        j1, j2 = (1.55, 0.75, -0.2), (1.15, 1.22, -0.1)
+        arm = np.minimum(cap(p, (1.42, 0, -0.2), j1, 0.03, 0.03), cap(p, j1, j2, 0.03, 0.03))
+        out.append(("lamp", np.minimum(arm, cyl(p, (1.42, 0.03, -0.2), 0.22, 0.03))))
+        out.append(("shade", np.maximum(cap(p, j2, (1.02, 1.05, 0.0), 0.07, 0.23), -cap(p, (1.06, 1.0, 0), (0.95, 0.8, 0.05), 0.17, 0.22))))
         for i, w in enumerate((0.36, 0.32, 0.27)):
-            out.append((f"book{i}", box(p, (1.42 + 0.03 * i, 0.055 + 0.105 * i, 0.55), (w, 0.048, 0.24))))
+            out.append((f"book{i}", box(p, (1.28 + 0.03 * i, 0.055 + 0.105 * i, 0.32), (w, 0.048, 0.24))))
     if name == "monsoon":
-        out.append(("plate", cyl(p, (0.62, 0.02, 0.78), 0.27, 0.018, 0.8)))
-        for x, y, z in ((0.52, 0.08, 0.80), (0.68, 0.08, 0.85), (0.63, 0.08, 0.68), (0.61, 0.17, 0.78)):
+        out.append(("plate", cyl(p, (1.05, 0.02, 0.78), 0.27, 0.018, 0.8)))
+        for x, y, z in ((0.95, 0.08, 0.80), (1.11, 0.08, 0.85), (1.06, 0.08, 0.68), (1.04, 0.17, 0.78)):
             out.append(("pakora", length(p - V(x, y, z)) - 0.09 + 0.012 * np.sin(40 * p[:, 0]) * np.sin(40 * p[:, 1])))
     if name == "autumn":
-        for x in (0.45, 0.78):
+        for x in (0.88, 1.22):
             out.append(("diya", ell(p, (x, 0.05, 0.82), (0.13, 0.06, 0.11))))
             k = 1 + 0.12 * np.sin(TAU * 9 * t + 5 * x)
             out.append(("flame", ell(p, (x + 0.03, 0.17, 0.82), (0.035, 0.085 * k, 0.035))))
@@ -203,15 +224,20 @@ CODE = RNG.random((24, 12))
 
 
 def code_colour(u, v, t):
-    """Scrolling, syntax-coloured lines of code."""
-    line = v * 12 + np.floor(t * 24)
-    row = np.floor(line).astype(int) % 24
+    """Syntax-coloured code; the bottom line is typed out, then the page moves up."""
+    lines = typed(t) * 24
+    shown = np.floor(v * 12).astype(int)
+    row = (shown + int(lines)) % 24
     word = np.floor(u * 9).astype(int)
     r = CODE[row, np.clip(word, 0, 11)]
     indent = (CODE[row, 11] * 3).astype(int)
-    on = (line % 1 < 0.6) & (word >= indent) & (word < indent + 3 + CODE[row, 10] * 5) & (u * 9 % 1 < 0.86)
+    on = (v * 12 % 1 < 0.7) & (word >= indent) & (word < indent + 3 + CODE[row, 10] * 5) & (u * 9 % 1 < 0.86)
+    last, reach = shown >= 11, lines % 1 * 0.9
+    on &= ~last | (u < reach)
     pal = np.array([(0.35, 0.95, 0.65), (0.45, 0.75, 1.0), (1.0, 0.60, 0.80), (1.0, 0.85, 0.45)])
-    return np.where(on[:, None], pal[(r * 4).astype(int)], V(0.05, 0.10, 0.20))
+    col = np.where(on[:, None], pal[(r * 4).astype(int)], V(0.05, 0.10, 0.20))
+    col[last & (u >= reach) & (u < reach + 0.08)] = 1, 1, 1  # cursor
+    return col
 
 
 def hills(x, base, amp, k):
@@ -248,7 +274,7 @@ def outside(name, x, y, t):
         for cx, cy, r in ((1.85, 1.95, 0.42), (1.5, 1.75, 0.28), (2.2, 1.7, 0.3)):
             leaf = np.hypot(x - cx - 0.02 * np.sin(TAU * t), y - cy) + 0.05 * np.sin(x * 40) * np.sin(y * 40) < r
             col[leaf] = 0.14, 0.45, 0.13
-        for cx, cy in ((1.45, 1.55), (1.75, 1.62), (2.05, 1.72), (1.65, 1.95)):
+        for cx, cy in ((1.45, 1.55), (1.75, 1.62), (2.05, 1.42), (1.65, 1.95)):
             col[np.hypot((x - cx - 0.02 * np.sin(TAU * t)) * 1.3, y - cy) < 0.075] = 1.0, 0.72, 0.1
     elif name == "monsoon":
         swirl = np.sin(x * 2 + np.sin(y * 5) + TAU * t) * np.sin(y * 6 + np.sin(x * 3 - TAU * t))
@@ -286,10 +312,10 @@ def wall(name, x, y, t):
     view = inside & (edge > 0.09) & ~bars
     col[inside & ~view] = V(0.30, 0.20, 0.14)
     if view.any():
-        col[view] = outside(name, x[view], y[view], t)
+        col[view] = outside(name, x[view], y[view] + 0.32, t)
     if name == "winter":  # fairy lights
         for i, lx in enumerate(np.linspace(-2.3, 2.6, 15)):
-            ly = 2.86 - 0.16 * abs(np.sin(i * np.pi / 3.5))
+            ly = 2.28 - 0.16 * abs(np.sin(i * np.pi / 3.5))
             d = np.hypot(x - lx, y - ly)
             glow = 0.55 + 0.45 * np.sin(TAU * 2 * t + i * 2.1)
             c = (V(1, 0.75, 0.3), V(1, 0.35, 0.35), V(0.4, 0.9, 0.7))[i % 3]
@@ -297,7 +323,7 @@ def wall(name, x, y, t):
             view = view & (d > 0.1)
     if name == "autumn":  # akash kandil
         sway = 0.05 * np.sin(TAU * t)
-        lx, ly = x - 1.55 - sway * (2.7 - y), y - 2.02
+        lx, ly = x - 1.55 - sway * (2.6 - y), y - 1.72
         body = np.abs(lx) / 0.30 + np.abs(ly) / 0.36 < 1
         tails = (ly < -0.25) & (ly > -0.80) & (np.abs(lx) < 0.17) & (np.sin(lx * 55 + 2 * np.sin(ly * 9 + TAU * 2 * t)) > 0)
         glow = np.exp(-np.hypot(lx, ly) * 4) * (0.6 + 0.08 * np.sin(TAU * 3 * t))
@@ -317,7 +343,7 @@ MATS = dict(string=V(0.95, 0.92, 0.88), skin=SKIN, void=V(0, 0, 0), desk=V(0.46,
             plate=V(0.85, 0.88, 0.90), pakora=V(0.85, 0.50, 0.14), diya=V(0.72, 0.32, 0.16), flame=V(1, 0.8, 0.3))
 
 # ---------- camera ----------
-EYE, PITCH, SPAN = V(0.02, 1.62, 6.2), -0.09, 0.345
+EYE, PITCH, SPAN = V(-0.22, 2.50, 6.05), -0.245, 0.312
 _u = ((np.arange(COLS * SX) + 0.5) / (COLS * SX) * 2 - 1) * SPAN
 _v = -((np.arange(ROWS * SY) + 0.5) / (ROWS * SY) * 2 - 1) * SPAN * ROWS * CH / (COLS * CW)
 _U, _W = np.meshgrid(_u, _v)
@@ -373,6 +399,13 @@ def shade(name, t):
             g = np.zeros_like(q)
             g[on] = code_colour((lid[on, 2] + 0.61) / 1.22, (0.86 - lid[on, 1]) / 0.8, t)
             glow[s] = g
+        elif mat == "metal":  # backlit keys
+            k, _ = laptop(q)
+            c = np.tile(MATS[mat], (len(q), 1))
+            keys = (k[:, 0] > -0.12) & (k[:, 0] < 0.30) & (np.abs(k[:, 2]) < 0.54) & (k[:, 1] > 0.035)
+            lit = keys & ((k[:, 0] + 0.12) / 0.14 % 1 < 0.66) & ((k[:, 2] + 0.54) / 0.135 % 1 < 0.70)
+            c[keys] = 0.04, 0.05, 0.08
+            glow[s] = lit[:, None] * V(0.30, 0.80, 1.0)
         elif mat == "cup":
             h = (q - po["cup"])[:, 1]
             c = np.where((h < 0.10)[:, None], cfg["drink"], V(0.85, 0.90, 0.92))
@@ -394,10 +427,10 @@ def shade(name, t):
     light = 0.42 * cfg["fill"] * (0.30 + 0.85 * sun((-0.35, 0.75, 0.75)))
     back = cfg["back"] * (1 + (2 * lightning(t) if name == "monsoon" else 0))
     light = light + back * 0.9 * sun((0.35, 0.55, -0.75))
-    light = light + point((0.35, 0.65, 0.05), V(0.55, 1.15, 1.5), 1.1)
-    light = light + point((1.25, 0.85, 0.15), cfg["lamp"] * 0.5, 0.6)
+    light = light + point(LAPTOP + V(0.05, 0.60, 0.12), V(0.55, 1.15, 1.5), 1.1)
+    light = light + point((0.95, 0.85, 0.15), cfg["lamp"] * 0.5, 0.6)
     if name == "autumn":
-        light = light + point((0.62, 0.3, 0.95), V(1.4, 0.7, 0.2), 0.45)
+        light = light + point((1.05, 0.3, 0.95), V(1.4, 0.7, 0.2), 0.45)
     # Window light catches the edges, so black cloth still stands out from a dark room.
     cloth = np.isin(which, [i for i, (mat, _) in enumerate(parts) if mat == "cloth"])[:, None]
     facing = np.clip(-(n * RAYS[hit]).sum(-1), 0, 1)[:, None]
