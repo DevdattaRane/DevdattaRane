@@ -1,0 +1,33 @@
+name: Season
+
+on:
+  schedule:
+    - cron: "0 1 1 * *" # 06:30 in India on the 1st
+  workflow_dispatch:
+    inputs:
+      season:
+        description: Season to show (auto uses today's date)
+        type: choice
+        options: [auto, winter, summer, monsoon, autumn]
+        default: auto
+
+permissions:
+  contents: write
+
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Switch the scene
+        env:
+          CHOICE: ${{ inputs.season }}
+        run: |
+          month=$(TZ=Asia/Kolkata date +%-m)
+          if [ "${CHOICE:-auto}" = auto ]; then CHOICE=$month; fi
+          season=$(scripts/season.sh "$CHOICE")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Commit even without a change: GitHub stops schedules after 60 quiet days.
+          git commit --allow-empty -am "Season: $season"
+          git push
